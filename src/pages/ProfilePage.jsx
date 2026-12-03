@@ -17,7 +17,6 @@ import {
 } from 'lucide-react'
 import userService from '../services/userService'
 import { useFavorites } from '../hooks/useFavorites'
-import { getAllDraftIds, loadDraft, deleteDraft } from '../utils/draftStorage'
 import {
   getArchivedGuns,
   restoreGun,
@@ -36,12 +35,29 @@ export default function ProfilePage({ onReplaySplash }) {
 
   const { favorites } = useFavorites()
 
-  // Membaca seluruh draft dari localStorage (gun_draft_*)
-  const [drafts, setDrafts] = useState(() =>
-    getAllDraftIds().map((id) => ({ id, data: loadDraft(id) })),
-  )
+  // Membaca seluruh draft dari localStorage secara langsung
+  const readAllLocalDrafts = () => {
+    const items = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key && key.includes('draft') && !key.endsWith('_ts')) {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(key))
+          if (parsed && typeof parsed === 'object') {
+            items.push({ id: key, data: parsed })
+          }
+        } catch {
+          // Abaikan jika bukan JSON
+        }
+      }
+    }
+    return items
+  }
 
-  // Membaca daftar arsip (Soft Delete)
+  // Daftar Draft dari localStorage
+  const [drafts, setDrafts] = useState(() => readAllLocalDrafts())
+
+  // Daftar Arsip (Soft Delete)
   const [archivedList, setArchivedList] = useState(() => getArchivedGuns())
 
   const handleCopyId = () => {
@@ -83,9 +99,10 @@ export default function ProfilePage({ onReplaySplash }) {
     }
   }
 
-  const handleDeleteDraft = (id) => {
-    deleteDraft(id)
-    setDrafts(getAllDraftIds().map((dId) => ({ id: dId, data: loadDraft(dId) })))
+  const handleDeleteDraft = (key) => {
+    localStorage.removeItem(key)
+    localStorage.removeItem(`${key}_ts`)
+    setDrafts(readAllLocalDrafts())
   }
 
   const handleRestoreArchive = (id) => {
@@ -103,7 +120,7 @@ export default function ProfilePage({ onReplaySplash }) {
       try {
         await gunService.deleteGun(id)
       } catch {
-        // Abaikan jika item lokal
+        // Abaikan jika hanya tersimpan lokal
       }
     }
     setFeedback('Katalog dihapus permanen.')
