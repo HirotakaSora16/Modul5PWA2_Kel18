@@ -27,10 +27,21 @@ const getStoredReactions = () => {
 }
 
 export default function GunDetail({ gun, onBack, onEdit, onDelete }) {
-  const images =
-    Array.isArray(gun.images) && gun.images.length > 0
-      ? gun.images
-      : [gun.image_url || gun.image || '/guns/pistol.svg']
+  // Multi-Image Gallery (6.6.7)
+  const images = (() => {
+    if (Array.isArray(gun.images) && gun.images.length > 0) return gun.images
+    const raw = gun.image_url || gun.image
+    if (typeof raw === 'string' && raw.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed
+      } catch {
+        // fallback ke gambar tunggal
+      }
+    }
+    return [raw || '/guns/pistol.svg']
+  })()
+
   const [activeImgIdx, setActiveImgIdx] = useState(0)
   const [copiedLink, setCopiedLink] = useState(false)
 
@@ -47,12 +58,12 @@ export default function GunDetail({ gun, onBack, onEdit, onDelete }) {
   const [reviewError, setReviewError] = useState('')
   const [reviewSuccess, setReviewSuccess] = useState('')
 
-  // State Edit Review Sendiri
+  // State Edit Review Sendiri (6.6.6)
   const [editingReviewId, setEditingReviewId] = useState(null)
   const [editRating, setEditRating] = useState(5)
   const [editComment, setEditComment] = useState('')
 
-  // State Like / Dislike Review Orang Lain
+  // State Like / Dislike Review Orang Lain (6.6.6)
   const [reactions, setReactions] = useState(getStoredReactions)
 
   const avgRating = gun.average_rating || averageRating(reviews)
