@@ -36,12 +36,12 @@ export default function ProfilePage({ onReplaySplash }) {
 
   const { favorites } = useFavorites()
 
-  // Daftar Draft dari localStorage
+  // Membaca seluruh draft dari localStorage (gun_draft_*)
   const [drafts, setDrafts] = useState(() =>
     getAllDraftIds().map((id) => ({ id, data: loadDraft(id) })),
   )
 
-  // Daftar Arsip (Soft Delete)
+  // Membaca daftar arsip (Soft Delete)
   const [archivedList, setArchivedList] = useState(() => getArchivedGuns())
 
   const handleCopyId = () => {
@@ -103,7 +103,7 @@ export default function ProfilePage({ onReplaySplash }) {
       try {
         await gunService.deleteGun(id)
       } catch {
-        // Abaikan jika hanya tersimpan lokal
+        // Abaikan jika item lokal
       }
     }
     setFeedback('Katalog dihapus permanen.')
