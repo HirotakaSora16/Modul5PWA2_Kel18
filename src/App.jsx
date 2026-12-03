@@ -1,31 +1,61 @@
-import { useState } from 'react'
+import { useState, useEffect, lazy, Suspense } from 'react'
+import { Loader } from 'lucide-react'
 import Header from './components/Header.jsx'
 import Footer from './components/Footer.jsx'
 import Catalog from './pages/Catalog.jsx'
-import FavoritesPage from './pages/FavoritesPage.jsx'
-import ProfilePage from './pages/ProfilePage.jsx'
-import CreateGunPage from './pages/CreateGunPage.jsx'
-import EditGunPage from './pages/EditGunPage.jsx'
-import GunDetail from './components/gun/GunDetail.jsx'
-import About from './pages/About.jsx'
-import Contact from './pages/Contact.jsx'
 import PWABadge from './components/PWABadge.jsx'
 import ConfirmModal from './components/modals/ConfirmModal.jsx'
 import SplashScreen from './components/common/SplashScreen.jsx'
 import gunService from './services/gunService.js'
+import GUNS_LOCAL from './data/guns.js'
 import './App.css'
 
+// Lazy Load halaman sekunder (6.6.2)
+const FavoritesPage = lazy(() => import('./pages/FavoritesPage.jsx'))
+const ProfilePage = lazy(() => import('./pages/ProfilePage.jsx'))
+const CreateGunPage = lazy(() => import('./pages/CreateGunPage.jsx'))
+const EditGunPage = lazy(() => import('./pages/EditGunPage.jsx'))
+const GunDetail = lazy(() => import('./components/gun/GunDetail.jsx'))
+
 function App() {
-  const [cart, setCart] = useState([]) // Menampung item persenjataan yang dipilih
   const [showSplash, setShowSplash] = useState(true)
   const [tab, setTab] = useState('Catalog')
-  const [mode, setMode] = useState('list') // 'list' | 'create' | 'edit' | 'detail'
+  const [mode, setMode] = useState('list')
   const [selectedGun, setSelectedGun] = useState(null)
   const [editingGun, setEditingGun] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
 
-  // Unified navigation handler
+  // Tangkap parameter ?gunId=... dari URL Share Link (6.6.1)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const sharedGunId = params.get('gunId')
+    if (!sharedGunId) return
+
+    const loadSharedGun = async () => {
+      try {
+        if (sharedGunId.startsWith('local-')) {
+          const idx = Number(sharedGunId.replace('local-', ''))
+          if (GUNS_LOCAL[idx]) {
+            setSelectedGun({ ...GUNS_LOCAL[idx], id: sharedGunId })
+            setMode('detail')
+            setShowSplash(false)
+          }
+          return
+        }
+        const res = await gunService.getGunById(sharedGunId)
+        if (res.success && res.data) {
+          setSelectedGun(res.data)
+          setMode('detail')
+          setShowSplash(false)
+        }
+      } catch {
+        // Jika tidak ditemukan, tetap di katalog
+      }
+    }
+    loadSharedGun()
+  }, [])
+
   const handleNavigate = (target, payload) => {
     if (target === 'Create') {
       setMode('create')
@@ -39,11 +69,11 @@ function App() {
       setMode('detail')
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } else {
-      // Tab change
       setTab(target)
       setMode('list')
       setSelectedGun(null)
       setEditingGun(null)
+      window.history.replaceState({}, '', window.location.pathname)
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }
@@ -52,141 +82,77 @@ function App() {
     setMode('list')
     setSelectedGun(null)
     setEditingGun(null)
-  }
-
-  // Fungsi untuk menambah item ke keranjang
-  const addToCart = (gunItem) => {
-    const isExist = cart.some(item => item.id === gunItem.id)
-    if (isExist) {
-      alert(`${gunItem.name} sudah ada di dalam keranjang!`)
-      return
-    }
-    setCart([...cart, gunItem])
-    alert(`${gunItem.name} berhasil ditambahkan ke keranjang.`)
-  }
-
-  // Fungsi Checkout otomatis mengarah ke WhatsApp pribadi Anda
-  const handleCheckoutWhatsApp = () => {
-    if (cart.length === 0) {
-      alert('Keranjang Anda masih kosong! Silakan pilih senjata terlebih dahulu.')
-      return
-    }
-
-    const nomorWA = "6281290969052" 
-    const listBarang = cart.map((item, index) => `${index + 1}. ${item.name} [Type: ${item.type || 'Weapon'}]`).join('\n')
-    const teksPesan = `Hi aku mau pesan:\n\n${listBarang}\n\nMohon segera diproses ya, terima kasih!`
-
-    // PERBAIKAN: Menggunakan template literal ${nomorWA} yang benar agar tidak crash
-    const urlWhatsApp = `https://whatsapp.com{nomorWA}&text=${encodeURIComponent(teksPesan)}`
-
-    setCart([])
-    window.open(urlWhatsApp, '_blank')
+    window.history.replaceState({}, '', window.location.pathname)
   }
 
   return (
     <div className="shell">
-      {showSplash && (
-        <SplashScreen onFinish={() => setShowSplash(false)} />
-      )}
-
+      {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
       <Header
         tab={mode === 'list' ? tab : ''}
         onTab={(newTab) => handleNavigate(newTab)}
         onNavigateCreate={() => handleNavigate('Create')}
       />
-
       <main className="main">
-        {/* Sub-page views */}
-        {mode === 'create' && (
-          <CreateGunPage
-            onBack={handleBackToList}
-            onSuccess={() => {
-              handleBackToList()
-              setTab('Catalog')
-            }}
-          />
-        )}
-
-        {mode === 'edit' && (
-          <EditGunPage
-            gun={editingGun}
-            gunId={editingGun?.id}
-            onBack={handleBackToList}
-            onSuccess={() => {
-              handleBackToList()
-              setTab('Catalog')
-            }}
-          />
-        )}
-
-        {mode === 'detail' && selectedGun && (
-          <GunDetail
-            gun={selectedGun}
-            onBack={handleBackToList}
-            onEdit={(g) => handleNavigate('Edit', g)}
-            onDelete={(g) => setDeleteTarget(g)}
-            onAddToCart={addToCart}
-          />
-        )}
-
-        {/* Top-level Tabs */}
-        {mode === 'list' && (
-          <>
-            {/* Visual Panel Keranjang Taktis */}
-            {cart.length > 0 && (
-              <div style={{ marginBottom: '1.5rem', padding: '1rem', backgroundColor: '#111317', border: '1px solid var(--brass)', borderRadius: '6px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', itemsCenter: 'center', marginBottom: '0.75rem' }}>
-                  <h3 style={{ color: 'var(--brass)', margin: 0, fontWeight: 'bold' }}>
-                    🛒 Tactical Cart ({cart.length} Item)
-                  </h3>
-                  <button 
-                    onClick={() => setCart([])} 
-                    style={{ background: 'none', border: 'none', color: '#888', cursor: 'pointer', textDecoration: 'underline', fontSize: '0.8rem' }}
-                  >
-                    Kosongkan
-                  </button>
-                </div>
-                
-                <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 1rem 0', fontSize: '0.9rem', color: '#ccc' }}>
-                  {cart.map((item) => (
-                    <li key={item.id} style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #222', paddingBottom: '0.25rem', marginBottom: '0.25rem' }}>
-                      <span>• {item.name}</span>
-                      <span style={{ fontSize: '0.8rem', color: '#666', fontStyle: 'italic' }}>({item.type || 'Weapon'})</span>
-                    </li>
-                  ))}
-                </ul>
-
-                <button
-                  onClick={handleCheckoutWhatsApp}
-                  className="btn btn--primary"
-                  style={{ width: '100%', display: 'block', textAlign: 'center', backgroundColor: '#25D366', color: '#fff', borderColor: '#25D366', fontWeight: 'bold' }}
-                >
-                  💬 Hubungi WA Pribadi untuk Checkout
-                </button>
-              </div>
-            )}
-
-            {tab === 'Catalog' && (
-              <Catalog
-                onNavigate={(destination, payload) => handleNavigate(destination, payload)}
-              />
-            )}
-            {tab === 'Favorites' && (
-              <FavoritesPage
-                onSelectGun={(g) => handleNavigate('Detail', g)}
-                onNavigateCatalog={() => setTab('Catalog')}
-              />
-            )}
-            {tab === 'Profile' && (
-              <ProfilePage onReplaySplash={() => setShowSplash(true)} />
-            )}
-            {tab === 'About' && <About />}
-            {tab === 'Contact' && <Contact />}
-          </>
-        )}
+        <Suspense
+          fallback={
+            <div className="state-box">
+              <Loader size={28} className="spin" />
+              <p>Loading view…</p>
+            </div>
+          }
+        >
+          {mode === 'create' && (
+            <CreateGunPage
+              onBack={handleBackToList}
+              onSuccess={() => {
+                handleBackToList()
+                setTab('Catalog')
+              }}
+            />
+          )}
+          {mode === 'edit' && (
+            <EditGunPage
+              gun={editingGun}
+              gunId={editingGun?.id}
+              onBack={handleBackToList}
+              onSuccess={() => {
+                handleBackToList()
+                setTab('Catalog')
+              }}
+            />
+          )}
+          {mode === 'detail' && selectedGun && (
+            <GunDetail
+              gun={selectedGun}
+              onBack={handleBackToList}
+              onEdit={(g) => handleNavigate('Edit', g)}
+              onDelete={(g) => setDeleteTarget(g)}
+            />
+          )}
+          {mode === 'list' && (
+            <>
+              {tab === 'Catalog' && (
+                <Catalog
+                  onNavigate={(destination, payload) =>
+                    handleNavigate(destination, payload)
+                  }
+                />
+              )}
+              {tab === 'Favorites' && (
+                <FavoritesPage
+                  onSelectGun={(g) => handleNavigate('Detail', g)}
+                  onNavigateCatalog={() => setTab('Catalog')}
+                />
+              )}
+              {tab === 'Profile' && (
+                <ProfilePage onReplaySplash={() => setShowSplash(true)} />
+              )}
+            </>
+          )}
+        </Suspense>
       </main>
 
-      {/* Global Delete Confirmation */}
       <ConfirmModal
         open={Boolean(deleteTarget)}
         title="Delete Hardware Record"
@@ -210,7 +176,6 @@ function App() {
         }}
         onCancel={() => setDeleteTarget(null)}
       />
-
       <PWABadge />
       <Footer />
     </div>

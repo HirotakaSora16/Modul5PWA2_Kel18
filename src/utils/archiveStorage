@@ -1,0 +1,31 @@
+const ARCHIVE_KEY = 'bore_barrel_archived_guns'
+
+export const getArchivedGuns = () => {
+  try {
+    const raw = localStorage.getItem(ARCHIVE_KEY)
+    return raw ? JSON.parse(raw) : []
+  } catch {
+    return []
+  }
+}
+
+export const getArchivedIds = () => {
+  return new Set(getArchivedGuns().map((g) => String(g.id)))
+}
+
+export const archiveGun = (gun) => {
+  const list = getArchivedGuns()
+  if (!list.some((item) => String(item.id) === String(gun.id))) {
+    list.unshift({ ...gun, archivedAt: new Date().toISOString() })
+    localStorage.setItem(ARCHIVE_KEY, JSON.stringify(list))
+  }
+}
+
+export const restoreGun = (id) => {
+  const list = getArchivedGuns().filter((item) => String(item.id) !== String(id))
+  localStorage.setItem(ARCHIVE_KEY, JSON.stringify(list))
+}
+
+export const removeArchivedPermanently = (id) => {
+  restoreGun(id)
+}

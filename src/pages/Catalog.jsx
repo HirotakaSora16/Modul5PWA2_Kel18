@@ -7,6 +7,7 @@ import GunDetail from '../components/gun/GunDetail'
 import AdvancedFilter from '../components/common/AdvancedFilter'
 import ConfirmModal from '../components/modals/ConfirmModal'
 import gunService from '../services/gunService'
+import { archiveGun, getArchivedIds } from '../utils/archiveStorage'
 import {
   matchesSearch,
   matchesCategory,
@@ -17,13 +18,15 @@ import {
 export default function Catalog({ onNavigate }) {
   const { guns: apiGuns, loading, error, refetch } = useGuns({ limit: 50 })
   const [useLocal, setUseLocal] = useState(false)
+  const [archivedIds, setArchivedIds] = useState(() => getArchivedIds())
 
   const rawGuns = useMemo(() => {
-    if (useLocal || (error && apiGuns.length === 0)) {
-      return GUNS_LOCAL.map((g, i) => ({ ...g, id: g.id || `local-${i}` }))
-    }
-    return apiGuns
-  }, [apiGuns, error, useLocal])
+    const base =
+      useLocal || (error && apiGuns.length === 0)
+        ? GUNS_LOCAL.map((g, i) => ({ ...g, id: g.id || `local-${i}` }))
+        : apiGuns
+    return base.filter((g) => !archivedIds.has(String(g.id)))
+  }, [apiGuns, error, useLocal, archivedIds])
 
   const [search, setSearch] = useState('')
   const [activeCategory, setActiveCategory] = useState('All')
@@ -43,6 +46,11 @@ export default function Catalog({ onNavigate }) {
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+
+  const handleArchive = (gun) => {
+    archiveGun(gun)
+    setArchivedIds(getArchivedIds())
+  }
 
   const handleDelete = async () => {
     if (!deleteTarget) return
@@ -65,7 +73,10 @@ export default function Catalog({ onNavigate }) {
         gun={selectedGun}
         onBack={() => setSelectedGun(null)}
         onEdit={(g) => onNavigate && onNavigate('Edit', g)}
-        onDelete={(g) => { setSelectedGun(null); setDeleteTarget(g) }}
+        onDelete={(g) => {
+          setSelectedGun(null)
+          setDeleteTarget(g)
+        }}
       />
     )
   }
@@ -107,7 +118,10 @@ export default function Catalog({ onNavigate }) {
           onCategory={setActiveCategory}
           sortKey={sortKey}
           sortOrder={sortOrder}
-          onSort={({ key, order }) => { setSortKey(key); setSortOrder(order) }}
+          onSort={({ key, order }) => {
+            setSortKey(key)
+            setSortOrder(order)
+          }}
         />
 
         {loading && (
@@ -152,22 +166,10 @@ export default function Catalog({ onNavigate }) {
                 onSelect={setSelectedGun}
                 onEdit={onNavigate ? (g) => onNavigate('Edit', g) : undefined}
                 onDelete={setDeleteTarget}
+                onArchive={handleArchive}
               />
             ))}
           </ul>
-        )}
-
-        {useLocal && (
-          <p className="local-notice">
-            Showing local catalog (server unavailable).{' '}
-            <button
-              type="button"
-              className="link-btn"
-              onClick={() => { setUseLocal(false); refetch() }}
-            >
-              Retry server
-            </button>
-          </p>
         )}
       </section>
 
@@ -179,11 +181,12 @@ export default function Catalog({ onNavigate }) {
         danger
         loading={deleting}
         onConfirm={handleDelete}
-        onCancel={() => { setDeleteTarget(null); setDeleteError('') }}
+        onCancel={() => {
+          setDeleteTarget(null)
+          setDeleteError('')
+        }}
       />
-      {deleteError && (
-        <div className="toast toast--error">{deleteError}</div>
-      )}
+      {deleteError && <div className="toast toast--error">{deleteError}</div>}
     </>
   )
 }
